@@ -28,11 +28,19 @@ from .const import (
     CONF_HOST,
     CONF_LOCAL_KEY,
     CONF_PASSWORD,
+    CONF_PROTOCOL_VERSION,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
-    PROTOCOL_VERSION,
+    LOCAL_PORT,
+    PROTOCOL_VERSIONS,
+    protocol_version_for,
 )
-from .oem_api import OemApiClient, OemApiError, discover_lan_ip
+from .oem_api import (
+    OemApiClient,
+    OemApiError,
+    detect_protocol_version,
+    discover_lan_ip,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,6 +66,7 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
         self._device = None  # tinytuya.OutletDevice — created lazily on first poll
         self._lock = asyncio.Lock()  # serialize set_dp + status calls
         self._key_refreshed_once = False  # avoid infinite refresh loops
+        self._version_checked = False  # re-detect the protocol once per outage
         self._consecutive_fails = 0
 
     @property
@@ -80,6 +89,7 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
                 data = await self.hass.async_add_executor_job(self._poll_once)
                 self._consecutive_fails = 0
                 self._key_refreshed_once = False
+                self._version_checked = False
                 return data
             except _AuthFailed:
                 if self._key_refreshed_once:
@@ -102,6 +112,11 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
                         exc,
                     )
                     return self.data or {}
+                # A firmware update can change the grill's protocol version.
+                if isinstance(exc, _WrongVersion) and not self._version_checked:
+                    self._version_checked = True
+                    if await self._redetect_version():
+                        return await self.hass.async_add_executor_job(self._poll_once)
                 _LOGGER.info("device quiet for %ds — re-scanning LAN", self._consecutive_fails)
                 new_ip = await discover_lan_ip(self.device_id, timeout=4.0)
                 if new_ip and new_ip != self.host:
@@ -119,7 +134,8 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
 
         if self._device is None:
             self._device = tinytuya.OutletDevice(
-                self.device_id, self.host, self.local_key, version=PROTOCOL_VERSION
+                self.device_id, self.host, self.local_key,
+                version=protocol_version_for(self._entry.data),
             )
             # NON-persistent socket: each status() call opens a fresh TCP
             # connection + handshake (~150ms overhead), then closes. Trades a
@@ -144,6 +160,8 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
         # (collisions with the phone app, brief disconnects). Treat as
         # transient — coordinator caches last-good data through these.
         if not data or "Err" in data or "Error" in data or "dps" not in data:
+            if data and str(data.get("Err")) == "914":
+                raise _WrongVersion(f"status returned no dps: {data}")
             raise _Transient(f"status returned no dps: {data}")
         # tinytuya keys DPs as strings — normalize to ints for downstream lookup.
         new_dps = {int(k): v for k, v in data["dps"].items()}
@@ -168,6 +186,23 @@ class RecTeqCoordinator(DataUpdateCoordinator[dict[int, Any]]):
             # Trigger lazy connect via a status call before the write.
             self._poll_once()
         self._device.set_value(dp, value, nowait=False)
+
+    # ── Protocol re-detection ──────────────────────────────────────────
+
+    async def _redetect_version(self) -> bool:
+        """Find the grill's current protocol; True if it changed and was saved."""
+        version = await detect_protocol_version(
+            self.device_id, self.host, self.local_key,
+            versions=PROTOCOL_VERSIONS, port=LOCAL_PORT,
+        )
+        if not version or version == protocol_version_for(self._entry.data):
+            return False
+        _LOGGER.info("grill now answers on protocol %s — saving", version)
+        self.hass.config_entries.async_update_entry(
+            self._entry, data={**self._entry.data, CONF_PROTOCOL_VERSION: version},
+        )
+        self._device = None  # reconnect with the new version
+        return True
 
     # ── Local key refresh ──────────────────────────────────────────────
 
@@ -198,3 +233,7 @@ class _AuthFailed(Exception):
 
 class _Transient(Exception):
     """Brief failure tolerated by the coordinator's consecutive-fails latch."""
+
+
+class _WrongVersion(_Transient):
+    """tinytuya Err 914: the grill answered but rejected the protocol or key."""

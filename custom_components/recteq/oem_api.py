@@ -399,3 +399,82 @@ async def discover_lan_ip(dev_id: str, timeout: float = 8.0) -> str | None:
         if c.dev_id == dev_id:
             return c.ip
     return None
+
+
+def _primary_ipv4() -> str | None:
+    """This host's LAN address. A UDP connect sends no packets; it only picks
+    the outbound interface."""
+    import socket
+
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
+def _read_status(dev_id: str, ip: str, local_key: str, version: float,
+                 port: int = 6668) -> bool:
+    """Sync. True if the device at ip answers status() with DPs."""
+    import tinytuya
+    try:
+        d = tinytuya.Device(dev_id, ip, local_key, version=version, port=port)
+        d.set_socketTimeout(5)
+        d.set_socketRetryLimit(1)
+        st = d.status()
+        d.close()
+        return bool(st and "dps" in st)
+    except Exception:
+        return False
+
+
+async def detect_protocol_version(
+    dev_id: str, ip: str, local_key: str,
+    versions: tuple[float, ...] = (3.4, 3.5, 3.3), port: int = 6668,
+) -> float | None:
+    """First protocol version the grill at ip answers on, or None."""
+    loop = asyncio.get_running_loop()
+    for v in versions:
+        if await loop.run_in_executor(None, _read_status, dev_id, ip, local_key, v, port):
+            return v
+    return None
+
+
+async def probe_lan_ip(
+    dev_id: str, local_key: str,
+    versions: tuple[float, ...] = (3.4, 3.5, 3.3), port: int = 6668,
+) -> str | None:
+    """Fallback when UDP discovery finds nothing (Docker bridges, Windows
+    firewall, some mesh routers drop broadcasts).
+
+    TCP-connects to the Tuya port on every host of this machine's /24, then
+    confirms the grill by reading its status with the local key, so another
+    Tuya device on the network is never mistaken for it.
+    """
+    import ipaddress
+
+    own = _primary_ipv4()
+    if not own or not ipaddress.IPv4Address(own).is_private:
+        return None
+    net = ipaddress.IPv4Network(f"{own}/24", strict=False)
+    sem = asyncio.Semaphore(64)
+
+    async def _open(ip: str) -> str | None:
+        async with sem:
+            try:
+                _r, w = await asyncio.wait_for(asyncio.open_connection(ip, port), 0.8)
+            except (OSError, asyncio.TimeoutError):
+                return None
+            w.close()
+            return ip
+
+    hosts = [str(h) for h in net.hosts() if str(h) != own]
+    open_ips = [ip for ip in await asyncio.gather(*(_open(h) for h in hosts)) if ip]
+
+    for ip in open_ips:
+        if await detect_protocol_version(dev_id, ip, local_key, versions, port):
+            return ip
+    return None

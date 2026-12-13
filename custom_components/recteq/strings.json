@@ -18,7 +18,7 @@
       },
       "manual_ip": {
         "title": "Enter LAN IP for {device_name}",
-        "description": "We couldn't auto-discover {device_name} on your local network — usually because Home Assistant is running in a Docker container that doesn't see UDP broadcasts (common on Docker Desktop for Mac/Windows). Enter the grill's local IP from your router. Linux/HAOS installs typically don't see this step.",
+        "description": "We couldn't auto-discover {device_name} on your local network — usually because the grill is on a different subnet or VLAN than Home Assistant, or because Home Assistant runs in a Docker container that doesn't see UDP broadcasts (common on Docker Desktop for Mac/Windows). Enter the grill's local IP from your router.",
         "data": {
           "host": "LAN IP address"
         }
@@ -28,11 +28,12 @@
       "invalid_auth": "Email or password incorrect.",
       "cannot_connect": "Could not reach the RecTeq cloud. Check your internet.",
       "api_error": "RecTeq API returned an error. Try again in a minute.",
-      "invalid_host": "That doesn't look like a valid IPv4 address."
+      "invalid_host": "That doesn't look like a valid IPv4 address.",
+      "grill_unreachable": "No RecTeq grill answered at that address. Check the IP and close the RecTeq app (the grill allows one local connection)."
     },
     "abort": {
       "already_configured": "This grill is already set up.",
-      "no_supported_devices": "No supported RecTeq grills on this account."
+      "no_supported_devices": "No supported RecTeq grills on this account. Found: {devices}. To request support, open an issue on the integration's GitHub page with this product id."
     }
   }
 }
