@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, PRODUCT_DP_MAPS
+from .const import DOMAIN, PRODUCT_DP_MAPS, dps_for_entry
 from .coordinator import RecTeqCoordinator
 from .entity import RecTeqEntity
 
@@ -19,7 +19,7 @@ async def async_setup_entry(
     coord: RecTeqCoordinator = hass.data[DOMAIN][entry.entry_id]
     # We assume DualFire DP map for now — multi-model dispatch goes here when
     # we add other smokers (key on cloud-reported productId).
-    dps = PRODUCT_DP_MAPS["q5utybemjsoh72nx"]
+    dps = dps_for_entry(entry)
     add_entities(
         RecTeqSwitch(coord, entry, dp, slug, friendly)
         for dp, plat, slug, friendly, _extras in dps

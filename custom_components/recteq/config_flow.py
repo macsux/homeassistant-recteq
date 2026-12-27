@@ -29,6 +29,7 @@ from .const import (
     CONF_LOCAL_KEY,
     DOMAIN,
     PRODUCT_DP_MAPS,
+    CONF_PRODUCT_ID,
 )
 from .oem_api import (
     CloudDevice,
@@ -150,5 +151,6 @@ class RecTeqConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_LOCAL_KEY: d.local_key,
                 CONF_HOST: ip,
                 CONF_DEVICE_NAME: d.name or "RecTeq",
+                CONF_PRODUCT_ID: d.product_id,
             },
         )

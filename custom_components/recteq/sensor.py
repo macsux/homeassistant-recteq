@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, PRODUCT_DP_MAPS
+from .const import DOMAIN, PRODUCT_DP_MAPS, dps_for_entry
 from .coordinator import RecTeqCoordinator
 from .entity import RecTeqEntity
 
@@ -17,7 +17,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, add_entities: AddEntitiesCallback
 ) -> None:
     coord: RecTeqCoordinator = hass.data[DOMAIN][entry.entry_id]
-    dps = PRODUCT_DP_MAPS["q5utybemjsoh72nx"]
+    dps = dps_for_entry(entry)
     add_entities(
         RecTeqSensor(coord, entry, dp, slug, friendly, extras)
         for dp, plat, slug, friendly, extras in dps
@@ -37,7 +37,11 @@ class RecTeqSensor(RecTeqEntity, SensorEntity):
             self._attr_suggested_unit_of_measurement = extras["unit"]
         if extras.get("device_class") == "temperature":
             self._attr_device_class = SensorDeviceClass.TEMPERATURE
+        self._zero_is_none = bool(extras.get("zero_is_none"))
 
     @property
     def native_value(self) -> Any:
-        return self._dp_value
+        v = self._dp_value
+        if self._zero_is_none and v in (0, None):
+            return None
+        return v

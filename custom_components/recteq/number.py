@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, PRODUCT_DP_MAPS
+from .const import DOMAIN, PRODUCT_DP_MAPS, dps_for_entry
 from .coordinator import RecTeqCoordinator
 from .entity import RecTeqEntity
 
@@ -17,7 +17,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, add_entities: AddEntitiesCallback
 ) -> None:
     coord: RecTeqCoordinator = hass.data[DOMAIN][entry.entry_id]
-    dps = PRODUCT_DP_MAPS["q5utybemjsoh72nx"]
+    dps = dps_for_entry(entry)
     add_entities(
         RecTeqNumber(coord, entry, dp, slug, friendly, extras)
         for dp, plat, slug, friendly, extras in dps
@@ -38,12 +38,13 @@ class RecTeqNumber(RecTeqEntity, NumberEntity):
             self._attr_native_unit_of_measurement = extras["unit"]
         if "icon" in extras:
             self._attr_icon = extras["icon"]
+        self._scale = extras.get("scale", 1)
 
     @property
     def native_value(self) -> float | None:
         v = self._dp_value
-        return None if v is None else float(v)
+        return None if v is None else float(v) / self._scale
 
     async def async_set_native_value(self, value: float) -> None:
         # Tuya numerics are integer DPs — cast on send.
-        await self.coordinator.async_set_dp(self._dp, int(value))
+        await self.coordinator.async_set_dp(self._dp, int(round(value * self._scale)))

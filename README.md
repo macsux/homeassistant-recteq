@@ -1,6 +1,6 @@
 # RecTeq for Home Assistant
 
-Local-only Home Assistant integration for RecTeq Wi-Fi grills (DualFire 2000, with more models to come).
+Local-only Home Assistant integration for RecTeq Wi-Fi grills (DualFire 2000 and Deck Boss 590, with more models to come).
 
 After a one-time login with your RecTeq app credentials, this integration talks to the grill **directly over your local network** — no cloud round-trips, sub-second response, and it keeps working when your internet goes down.
 
@@ -18,6 +18,13 @@ For the DualFire 2000:
 - **Binary sensors** — Three error flags per side (problem device class — show red on dashboards)
 
 All grouped under one device in HA's device registry, native °F (so HA's metric locale doesn't auto-convert your cook temps to °C).
+
+For the Deck Boss 590:
+
+- **Switch** — Power
+- **Numbers** — Setpoint (180–500 °F), min feed rate (%), temperature calibration
+- **Sensors** — Pit temp, two meat probes (A–B; unknown while unplugged)
+- **Binary sensors** — Three error flags (problem device class)
 
 ## Install
 
@@ -46,6 +53,7 @@ After cloud listing, we still UDP-scan the local network to discover the grill's
 | Model | Product ID | Status |
 |---|---|---|
 | DualFire 2000 | `q5utybemjsoh72nx` | ✅ |
+| Deck Boss 590 | `js3ouva4uggbifzo` | ✅ |
 | Bullseye, RT-700, RT-1250, etc. | — | Open an issue with your `productId` from `Settings → Devices & Services → RecTeq → Diagnostic` |
 
 Adding a new model is a small PR — append a DP map to `const.PRODUCT_DP_MAPS`. Issues with diagnostic dumps welcome.

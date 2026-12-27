@@ -109,8 +109,42 @@ DUALFIRE_DPS = [
 
 # Product ID → DP map (cloud API tells us which model we're talking to).
 # When new RecTeq models surface, add their DUALFIRE_DPS-equivalent here.
+
+# -- Deck Boss 590 DP map (product js3ouva4uggbifzo) --
+# Verified against a live grill and the RecTeq app: 1 power, 101 setpoint,
+# 102 pit temp, 103/104 probes (0 = unplugged), 105 min feed rate in tenths
+# of a percent (35 = 3.5 %), 106 calibration, 107-109 error flags.
+# Single-burner layout of the DualFire map. Probe targets are app-side only.
+DECKBOSS_DPS = [
+    (1, "switch", "power", "Power", {}),
+    (101, "number", "setpoint", "Setpoint",
+     {"min": 180, "max": 500, "step": 5, "unit": "°F", "icon": "mdi:thermometer-chevron-up"}),
+    (102, "sensor", "pit_temp", "Pit Temp",
+     {"unit": "°F", "device_class": "temperature"}),
+    (103, "sensor", "probe_a", "Probe A",
+     {"unit": "°F", "device_class": "temperature", "zero_is_none": True}),
+    (104, "sensor", "probe_b", "Probe B",
+     {"unit": "°F", "device_class": "temperature", "zero_is_none": True}),
+    (105, "number", "min_feed", "Min Feed Rate",
+     {"min": 0.5, "max": 25, "step": 0.1, "unit": "%", "scale": 10}),  # DP is tenths: 35 = 3.5 % (RecTeq app)
+    (106, "number", "calibration", "Temp Calibration",
+     {"min": -25, "max": 25, "step": 1, "unit": "°F"}),
+    (107, "binary_sensor", "error_1", "Error 1", {"device_class": "problem"}),
+    (108, "binary_sensor", "error_2", "Error 2", {"device_class": "problem"}),
+    (109, "binary_sensor", "error_3", "Error 3", {"device_class": "problem"}),
+]
+
+DEFAULT_PRODUCT_ID = "q5utybemjsoh72nx"
+CONF_PRODUCT_ID = "product_id"
+
 PRODUCT_DP_MAPS = {
     "q5utybemjsoh72nx": DUALFIRE_DPS,  # DualFire 2000
+    "js3ouva4uggbifzo": DECKBOSS_DPS,  # Deck Boss 590
 }
 
 PLATFORMS = ["switch", "sensor", "number", "binary_sensor"]
+
+
+def dps_for_entry(entry):
+    """DP map for a config entry (entries created before this patch are DualFire)."""
+    return PRODUCT_DP_MAPS.get(entry.data.get(CONF_PRODUCT_ID) or DEFAULT_PRODUCT_ID, DUALFIRE_DPS)
